@@ -1,2 +1,2 @@
 # My-Attendance
-Dashboard to predict my future attendance in UBS
+Dashboard to predict my future attendance

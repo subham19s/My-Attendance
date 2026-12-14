@@ -1,0 +1,407 @@
+<!-- ... existing code ... -->
+    .hidden {
+      display: none !important;
+    }
+
+    /* =========================================================================
+       CLOUD SYNC BAR (HEADER)
+       ========================================================================= */
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .cloud-sync-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 5px 10px;
+      min-height: 48px;
+      flex-wrap: wrap;
+    }
+
+    .btn-google {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      min-height: 36px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, box-shadow 0.15s;
+    }
+
+    .btn-google:hover {
+      background: #f8fafc;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    .sync-user-email {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text);
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+
+    .sync-pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- ===================================================================
+         HEADER & MULTI-YEAR SELECTOR
+         =================================================================== -->
+    <header class="card header-card">
+      <div class="brand-group">
+        <div class="brand-badge" id="brandYearBadge">2027</div>
+        <div>
+          <h1 class="brand-title">Office Attendance Simulator</h1>
+          <p class="brand-subtitle" id="headerSubtitle">12-month rolling &amp; YTD planner • Offline-ready</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <!-- Cloud Sync Controls -->
+        <div id="cloudSyncBar" class="cloud-sync-bar">
+          <!-- Local Mode Badge (shown when FIREBASE_CONFIG is not configured) -->
+          <span id="localModeBadge" class="sync-pill badge-neutral" title="Add your Firebase config in index.html to enable Google Sign-In & cloud sync across devices.">
+            <span class="sync-pill-dot"></span>Local Mode
+          </span>
+
+          <!-- Signed Out State -->
+          <button type="button" id="btnGoogleSignIn" class="btn-google hidden">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+            </svg>
+            <span>Sign in with Google</span>
+          </button>
+
+          <!-- Signed In State -->
+          <div id="cloudSignedInGroup" class="hidden" style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="syncUserEmail" class="sync-user-email"></span>
+            <span id="cloudSyncStatus" class="sync-pill badge-pass">
+              <span class="sync-pill-dot"></span>Synced
+            </span>
+            <button type="button" id="btnGoogleSignOut" class="btn btn-sm">Sign Out</button>
+          </div>
+        </div>
+
+        <div class="year-nav" aria-label="Select Year">
+          <button type="button" id="btnPrevYear" class="year-btn" aria-label="Previous Year">&lsaquo;</button>
+          <select id="yearSelect" class="year-select" aria-label="Calendar Year"></select>
+          <button type="button" id="btnNextYear" class="year-btn" aria-label="Next Year">&rsaquo;</button>
+        </div>
+      </div>
+    </header>
+<!-- ... existing code ... -->
+  <!-- Toast Message Banner -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    // =========================================================================
+    // 0. FIREBASE CONFIGURATION (PASTE YOUR CONFIG FROM FIREBASE CONSOLE HERE)
+    // =========================================================================
+    // Leave as "PASTE_..." to run in offline Local Mode (localStorage only).
+    // Once you paste your Firebase web app config below, Google Sign-In and
+    // real-time Firestore cloud sync will automatically activate.
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAsDQTiFQ9GFcZD5SSPl2gHJFl41tMR_SA",
+      authDomain: "my-attendance-1b650.firebaseapp.com",
+      projectId: "my-attendance-1b650",
+      storageBucket: "my-attendance-1b650.firebasestorage.app",
+      messagingSenderId: "78272025051",
+      appId: "1:78272025051:web:b45807513afe6697e5d7fe",
+      measurementId: "G-6EW3JX12NF"
+    };
+
+    const IS_FIREBASE_CONFIGURED =
+      Boolean(FIREBASE_CONFIG.apiKey) && !FIREBASE_CONFIG.apiKey.startsWith('PASTE_');
+
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & DYNAMIC CALENDAR ENGINE
+      // =========================================================================
+      const STORAGE_KEY = 'office_attendance_simulator_v1';
+      const MIN_YEAR = 2025;
+      const MAX_YEAR = 2040;
+      const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+<!-- ... existing code ... -->
+        // For any other year: 60% attendance baseline if in the past (< 2026), or clean Plan mode for future years
+        const phDist = distributeHolidays(20);
+        const isPastBaseline = year < 2026;
+        return {
+          yearlyPH: 20,
+          masterSick: 2.5,
+          months: MONTH_SHORT.map((_, idx) => {
+            const wd = getWeekdaysInMonth(year, idx);
+            // Preserve exact Dec 2025 historical baseline (0 / 23)
+            const baselineDays = (year === 2025 && idx === 11) ? 0 : Math.round(wd * 0.6);
+            return {
+              mode: isPastBaseline ? 'actual' : 'plan',
+              wfhPct: 0,
+              holidays: phDist[idx],
+              sickDays: 2.5,
+              actualDays: baselineDays
+            };
+          })
+        };
+      }
+<!-- ... existing code ... -->
+      function saveStore(skipCloudWrite = false) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          document.getElementById('saveStatusText').textContent = `Auto-saved locally · ${hh}:${mm}`;
+        } catch (err) {
+          console.error('Failed to save localStorage:', err);
+        }
+
+        if (!skipCloudWrite) {
+          scheduleCloudSave();
+        }
+      }
+
+      // =========================================================================
+      // 3B. FIREBASE AUTH & FIRESTORE REAL-TIME CLOUD SYNC
+      // =========================================================================
+      let fbAuth = null;
+      let fbDb = null;
+      let fbModules = null;
+      let currentUser = null;
+      let unsubscribeSnapshot = null;
+      let cloudSaveTimer = null;
+      let lastSyncedJson = '';
+
+      function setCloudStatus(label, badgeClass) {
+        const el = document.getElementById('cloudSyncStatus');
+        if (!el) return;
+        el.className = `sync-pill ${badgeClass}`;
+        el.innerHTML = `<span class="sync-pill-dot"></span>${label}`;
+      }
+
+      function scheduleCloudSave() {
+        if (!IS_FIREBASE_CONFIGURED || !currentUser || !fbDb || !fbModules) return;
+        if (!navigator.onLine) {
+          setCloudStatus('Offline', 'badge-amber');
+          return;
+        }
+        setCloudStatus('Saving...', 'badge-blue');
+        clearTimeout(cloudSaveTimer);
+        cloudSaveTimer = setTimeout(async () => {
+          try {
+            const payload = JSON.parse(JSON.stringify(store));
+            const serialized = JSON.stringify(payload);
+            const docRef = fbModules.doc(fbDb, 'users', currentUser.uid, 'attendance', 'data');
+            await fbModules.setDoc(docRef, {
+              ...payload,
+              updatedAt: fbModules.serverTimestamp()
+            });
+            lastSyncedJson = serialized;
+            setCloudStatus('Synced', 'badge-pass');
+          } catch (err) {
+            console.error('Firestore save error:', err);
+            setCloudStatus(navigator.onLine ? 'Sync Error' : 'Offline', 'badge-warn');
+          }
+        }, 600);
+      }
+
+      async function initFirebaseSync() {
+        const localBadge = document.getElementById('localModeBadge');
+        const btnSignIn = document.getElementById('btnGoogleSignIn');
+        const signedInGroup = document.getElementById('cloudSignedInGroup');
+        const btnSignOut = document.getElementById('btnGoogleSignOut');
+        const emailEl = document.getElementById('syncUserEmail');
+
+        if (!IS_FIREBASE_CONFIGURED) {
+          localBadge.classList.remove('hidden');
+          btnSignIn.classList.add('hidden');
+          signedInGroup.classList.add('hidden');
+          return;
+        }
+
+        localBadge.classList.add('hidden');
+
+        try {
+          const [appMod, authMod, fsMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js')
+          ]);
+
+          fbModules = {
+            GoogleAuthProvider: authMod.GoogleAuthProvider,
+            signInWithPopup: authMod.signInWithPopup,
+            signOut: authMod.signOut,
+            onAuthStateChanged: authMod.onAuthStateChanged,
+            doc: fsMod.doc,
+            setDoc: fsMod.setDoc,
+            onSnapshot: fsMod.onSnapshot,
+            serverTimestamp: fsMod.serverTimestamp
+          };
+
+          const app = appMod.initializeApp(FIREBASE_CONFIG);
+          fbAuth = authMod.getAuth(app);
+          fbDb = fsMod.getFirestore(app);
+
+          // Online / Offline listeners
+          window.addEventListener('offline', () => {
+            if (currentUser) setCloudStatus('Offline', 'badge-amber');
+          });
+          window.addEventListener('online', () => {
+            if (currentUser) {
+              setCloudStatus('Synced', 'badge-pass');
+              scheduleCloudSave();
+            }
+          });
+
+          // Sign In with Google (Popup works reliably in iOS Safari standalone PWAs)
+          btnSignIn.addEventListener('click', async () => {
+            try {
+              const provider = new fbModules.GoogleAuthProvider();
+              await fbModules.signInWithPopup(fbAuth, provider);
+              showToast('Signed in with Google');
+            } catch (err) {
+              console.error('Google Sign-In error:', err);
+              showToast('Sign-in cancelled or blocked');
+            }
+          });
+
+          // Sign Out
+          btnSignOut.addEventListener('click', async () => {
+            try {
+              if (unsubscribeSnapshot) {
+                unsubscribeSnapshot();
+                unsubscribeSnapshot = null;
+              }
+              await fbModules.signOut(fbAuth);
+              showToast('Signed out');
+            } catch (err) {
+              console.error('Sign-out error:', err);
+            }
+          });
+
+          // Auth State Observer
+          fbModules.onAuthStateChanged(fbAuth, user => {
+            currentUser = user;
+            if (unsubscribeSnapshot) {
+              unsubscribeSnapshot();
+              unsubscribeSnapshot = null;
+            }
+
+            if (!user) {
+              btnSignIn.classList.remove('hidden');
+              signedInGroup.classList.add('hidden');
+              return;
+            }
+
+            btnSignIn.classList.add('hidden');
+            signedInGroup.classList.remove('hidden');
+            emailEl.textContent = user.email || 'Signed In';
+            setCloudStatus(navigator.onLine ? 'Syncing...' : 'Offline', 'badge-blue');
+
+            const docRef = fbModules.doc(fbDb, 'users', user.uid, 'attendance', 'data');
+            unsubscribeSnapshot = fbModules.onSnapshot(
+              docRef,
+              async snap => {
+                if (!snap.exists()) {
+                  // First sign-in: upload current local state so nothing is lost
+                  try {
+                    const payload = JSON.parse(JSON.stringify(store));
+                    await fbModules.setDoc(docRef, {
+                      ...payload,
+                      updatedAt: fbModules.serverTimestamp()
+                    });
+                    lastSyncedJson = JSON.stringify(payload);
+                    setCloudStatus('Synced', 'badge-pass');
+                  } catch (err) {
+                    console.error('Initial upload failed:', err);
+                    setCloudStatus('Sync Error', 'badge-warn');
+                  }
+                  return;
+                }
+
+                // Ignore local latency-compensated echoes
+                if (snap.metadata && snap.metadata.hasPendingWrites) return;
+
+                const data = snap.data();
+                if (data && data.years && typeof data.years === 'object') {
+                  const remoteStore = {
+                    selectedYear: Number(data.selectedYear) || 2027,
+                    targetPct: Number(data.targetPct) || 48,
+                    showYtd: Boolean(data.showYtd),
+                    years: data.years
+                  };
+                  const remoteJson = JSON.stringify(remoteStore);
+                  if (remoteJson !== lastSyncedJson) {
+                    lastSyncedJson = remoteJson;
+                    store = remoteStore;
+                    ensureYear(store.selectedYear);
+                    renderAll(true);
+                  }
+                  setCloudStatus(navigator.onLine ? 'Synced' : 'Offline', navigator.onLine ? 'badge-pass' : 'badge-amber');
+                }
+              },
+              err => {
+                console.error('Firestore listener error:', err);
+                setCloudStatus('Sync Error', 'badge-warn');
+              }
+            );
+          });
+        } catch (err) {
+          console.error('Firebase initialization failed:', err);
+          localBadge.classList.remove('hidden');
+          localBadge.innerHTML = '<span class="sync-pill-dot"></span>Offline / Local';
+        }
+      }
+<!-- ... existing code ... -->
+      function renderAll(skipCloudWrite = false) {
+        const year = store.selectedYear;
+        const yData = ensureYear(year);
+<!-- ... existing code ... -->
+        saveStore(skipCloudWrite);
+      }
+<!-- ... existing code ... -->
+        renderAll(true);
+        initFirebaseSync();
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>

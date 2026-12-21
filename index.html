@@ -527,6 +527,8 @@
     .solver-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
     .table-wrap{overflow-x:auto}
     @media(max-width:640px){.kpi-grid{grid-template-columns:1fr 1fr}.brand-title{font-size:20px}table{min-width:720px}}
+    details.advanced{margin-top:10px}details.advanced summary{cursor:pointer;color:#475569;font-size:13px;padding:6px 0}
+    .simple-note{color:#64748b;font-size:13px;margin:4px 0 0}
   </style>
 </head>
 <body>
@@ -602,6 +604,7 @@
     <section class="card">
       <h2 class="section-title">Target Solver &amp; Scenarios</h2>
       <div class="solver-grid" id="solverGrid"></div>
+      <details class="advanced"><summary>Scenarios, undo and reset</summary>
       <div class="preset-bar">
         <div class="preset-group">
           <input id="scenarioName" type="text" placeholder="Scenario name, e.g. Plan A" style="padding:8px;border-radius:8px;border:1px solid #cbd5e1" />
@@ -617,10 +620,12 @@
         </div>
       </div>
       <p class="month-wd" id="scenarioCompare"></p>
+      </details>
     </section>
 
     <!-- GLOBAL CONTROLS -->
     <section class="card">
+      <details class="advanced"><summary>Advanced settings: holidays, sick leave, target and presets</summary>
       <div class="controls-grid">
         <div class="control-box">
           <div class="control-header">
@@ -670,6 +675,7 @@
           <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
         </div>
       </div>
+      </details>
     </section>
 
     <!-- CHART -->
@@ -690,7 +696,7 @@
     <section class="card">
       <div class="chart-header">
         <h2 class="section-title" id="monthsTitle">Monthly Controls (2027)</h2>
-        <span class="month-wd">Switch any completed month to Actual to lock in real days</span>
+        <span class="month-wd">Just move the WFH slider. Plan = future, Mixed = this month, Actual = finished month.</span>
       </div>
       <div id="monthsGrid" class="months-grid"></div>
     </section>
@@ -1252,6 +1258,7 @@
                 </div>
                 <input type="range" class="inp-wfh" min="0" max="100" step="5" value="${m.wfhPct}" />
               </div>
+              <details class="advanced"><summary>More for this month</summary>
               <div class="slider-row ${isFullWfh ? 'dimmed' : ''}">
                 <div class="slider-meta">
                   <span>Public Holidays</span>
@@ -1271,6 +1278,7 @@
                 <input type="range" class="inp-leave" min="0" max="22" step="1" value="${m.leaveDays || 0}" />
               </div>
               ${m.mode === 'mixed' ? `<div class="slider-row"><div class="slider-meta"><span>Actual so far</span><span>${m.actualDays || 0} d</span></div><input type="range" class="inp-actual" min="0" max="${item.wd}" step="1" value="${m.actualDays || 0}" /></div>` : ''}
+              </details>
             ` : `
               <div class="slider-row">
                 <div class="slider-meta">

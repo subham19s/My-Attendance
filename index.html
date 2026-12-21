@@ -521,6 +521,12 @@
       transform: translateX(-50%) translateY(0);
       opacity: 1;
     }
+    .insight-banner{padding:14px 16px;border-radius:12px;margin:0 0 16px;font-size:14px;line-height:1.5}
+    .insight-warn{background:#fef3c7;color:#92400e;border:1px solid #f59e0b}
+    .insight-ok{background:#dcfce7;color:#166534;border:1px solid #22c55e}
+    .solver-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+    .table-wrap{overflow-x:auto}
+    @media(max-width:640px){.kpi-grid{grid-template-columns:1fr 1fr}.brand-title{font-size:20px}table{min-width:720px}}
   </style>
 </head>
 <body>
@@ -590,6 +596,27 @@
         <div class="kpi-value" id="kpiWfhMonths">--</div>
         <div class="kpi-sub" id="kpiWfhSub">--</div>
       </div>
+    </section>
+
+    <div id="insightBanner" class="insight-banner insight-ok" role="status"></div>
+    <section class="card">
+      <h2 class="section-title">Target Solver &amp; Scenarios</h2>
+      <div class="solver-grid" id="solverGrid"></div>
+      <div class="preset-bar">
+        <div class="preset-group">
+          <input id="scenarioName" type="text" placeholder="Scenario name, e.g. Plan A" style="padding:8px;border-radius:8px;border:1px solid #cbd5e1" />
+          <button type="button" id="btnSaveScenario" class="btn btn-sm">Save Scenario</button>
+          <select id="scenarioSelect" class="year-select" aria-label="Saved scenarios"></select>
+          <button type="button" id="btnLoadScenario" class="btn btn-sm">Load</button>
+          <button type="button" id="btnDeleteScenario" class="btn btn-sm">Delete</button>
+        </div>
+        <div class="preset-group">
+          <button type="button" id="btnUndo" class="btn btn-sm">Undo</button>
+          <button type="button" id="btnResetYear" class="btn btn-sm">Reset Year</button>
+          <button type="button" id="btnRestoreBackup" class="btn btn-sm">Restore Last Backup</button>
+        </div>
+      </div>
+      <p class="month-wd" id="scenarioCompare"></p>
     </section>
 
     <!-- GLOBAL CONTROLS -->
@@ -748,7 +775,7 @@
       function createDefaultYear(year) {
         if (year === 2026) {
           // Historical actuals from Dec 2025 - Nov 2026 screenshot + 15 days planned/actual Dec 2026
-          const actuals2026 = [8, 14, 17, 7, 0, 8, 15, 15, 15, 15, 13, 15];
+          const actuals2026 = [0,0,0,0,0,0,0,0,0,0,0,0]; // neutral defaults; real data loads from local/cloud
           const phDist = distributeHolidays(20);
           return {
             yearlyPH: 20,
@@ -758,6 +785,7 @@
               wfhPct: 0,
               holidays: phDist[idx],
               sickDays: 2.0,
+              leaveDays: 0,
               actualDays: actuals2026[idx]
             }))
           };
@@ -765,7 +793,7 @@
 
         if (year === 2027) {
           const phDist = distributeHolidays(20);
-          const wfhDefaults = [100, 100, 0, 0, 0, 0, 0, 0, 100, 100, 0, 0];
+          const wfhDefaults = [0,0,0,0,0,0,0,0,0,0,0,0];
           return {
             yearlyPH: 20,
             masterSick: 2.5,
@@ -774,6 +802,7 @@
               wfhPct: wfhDefaults[idx],
               holidays: phDist[idx],
               sickDays: 2.5,
+              leaveDays: 0,
               actualDays: 0
             }))
           };
@@ -792,6 +821,7 @@
               wfhPct: 0,
               holidays: phDist[idx],
               sickDays: 2.5,
+              leaveDays: 0,
               actualDays: baselineDays
             };
           })
@@ -808,6 +838,7 @@
                 selectedYear: Number(parsed.selectedYear) || 2027,
                 targetPct: Number(parsed.targetPct) || 48,
                 showYtd: Boolean(parsed.showYtd),
+                scenarios: Array.isArray(parsed.scenarios) ? parsed.scenarios : [],
                 years: parsed.years
               };
             }
@@ -819,6 +850,7 @@
           selectedYear: 2027,
           targetPct: 48,
           showYtd: false,
+          scenarios: [],
           years: {
             2025: createDefaultYear(2025),
             2026: createDefaultYear(2026),
@@ -842,11 +874,18 @@
           return Math.max(0, Math.min(wd, Math.round(Number(mObj.actualDays) || 0)));
         }
         const wfhFraction = Math.max(0, Math.min(100, Number(mObj.wfhPct) || 0)) / 100;
+        const ph = Number(mObj.holidays) || 0;
+        const sick = (Number(mObj.sickDays) || 0) * (1 - wfhFraction);
+        const leave = Number(mObj.leaveDays) || 0;
+        if (mObj.mode === 'mixed') {
+          const done = Math.max(0, Math.min(wd, Math.round(Number(mObj.actualDays) || 0)));
+          const remaining = Math.max(0, wd - done);
+          const plannedRest = remaining * (1 - wfhFraction) - ph - sick - leave;
+          return Math.max(0, Math.min(wd, Math.round(done + Math.max(0, plannedRest))));
+        }
         if (wfhFraction >= 1) return 0;
         const availableAfterWfh = wd * (1 - wfhFraction);
-        const ph = Number(mObj.holidays) || 0;
-        const sick = Number(mObj.sickDays) || 0;
-        const net = availableAfterWfh - ph - sick;
+        const net = availableAfterWfh - ph - sick - leave;
         return Math.max(0, Math.min(wd, Math.round(net)));
       }
 
@@ -1187,7 +1226,7 @@
 
         series.forEach(item => {
           const m = item.mObj;
-          const isPlan = m.mode === 'plan';
+          const isPlan = m.mode === 'plan' || m.mode === 'mixed';
           const isFullWfh = isPlan && m.wfhPct >= 100;
 
           const card = document.createElement('div');
@@ -1201,7 +1240,8 @@
               </div>
               <div class="mode-switch">
                 <button type="button" class="mode-btn ${isPlan ? 'active' : ''}" data-mode="plan">Plan</button>
-                <button type="button" class="mode-btn ${!isPlan ? 'active' : ''}" data-mode="actual">Actual</button>
+                <button type="button" class="mode-btn ${m.mode==='actual' ? 'active' : ''}" data-mode="actual">Actual</button>
+                <button type="button" class="mode-btn ${m.mode==='mixed' ? 'active' : ''}" data-mode="mixed">Mixed</button>
               </div>
             </div>
             ${isPlan ? `
@@ -1226,6 +1266,11 @@
                 </div>
                 <input type="range" class="inp-sick" min="0" max="10" step="0.5" value="${m.sickDays}" ${isFullWfh ? 'disabled' : ''} />
               </div>
+              <div class="slider-row">
+                <div class="slider-meta"><span>Annual Leave</span><span>${m.leaveDays || 0} d</span></div>
+                <input type="range" class="inp-leave" min="0" max="22" step="1" value="${m.leaveDays || 0}" />
+              </div>
+              ${m.mode === 'mixed' ? `<div class="slider-row"><div class="slider-meta"><span>Actual so far</span><span>${m.actualDays || 0} d</span></div><input type="range" class="inp-actual" min="0" max="${item.wd}" step="1" value="${m.actualDays || 0}" /></div>` : ''}
             ` : `
               <div class="slider-row">
                 <div class="slider-meta">
@@ -1278,6 +1323,8 @@
             });
           }
 
+          const inpLeave = card.querySelector('.inp-leave');
+          if (inpLeave) inpLeave.addEventListener('input', e => { m.leaveDays = Number(e.target.value); renderAll(); });
           const inpActual = card.querySelector('.inp-actual');
           if (inpActual) {
             inpActual.addEventListener('input', e => {
@@ -1299,7 +1346,7 @@
           return `
             <tr>
               <td>${s.name}</td>
-              <td>${isPlan ? 'Plan' : 'Actual'}</td>
+              <td>${m.mode}</td>
               <td>${s.wd}</td>
               <td>${isPlan ? m.wfhPct + '%' : '-'}</td>
               <td>${isPlan ? m.holidays : '-'}</td>
@@ -1311,6 +1358,49 @@
             </tr>
           `;
         }).join('');
+      }
+
+      const undoStack = [];
+      let lastSnapshot = JSON.stringify(store);
+      function pushUndo() {
+        const now = JSON.stringify(store);
+        if (now !== lastSnapshot) { undoStack.push(lastSnapshot); if (undoStack.length > 30) undoStack.shift(); lastSnapshot = now; }
+      }
+      function renderInsights(year, series) {
+        const banner = document.getElementById('insightBanner');
+        const dip = series.find(x => x.rollingPct < store.targetPct);
+        if (dip) {
+          const need = Math.ceil((dip.rollWd * store.targetPct) / 100) - dip.rollOffice;
+          banner.className = 'insight-banner insight-warn';
+          banner.textContent = `Warning: rolling attendance dips to ${dip.rollingPct.toFixed(1)}% in ${dip.name} ${year}, below your ${store.targetPct}% target. About ${Math.max(0,need)} extra office day(s) before ${dip.name} would lift it back to target.`;
+        } else {
+          banner.className = 'insight-banner insight-ok';
+          banner.textContent = `All clear: rolling attendance stays at or above your ${store.targetPct}% target in every month of ${year}. Lowest point is ${Math.min(...series.map(x=>x.rollingPct)).toFixed(1)}%.`;
+        }
+        const totalWd = series.reduce((a,b)=>a+b.wd,0);
+        const totalOffice = series.reduce((a,b)=>a+b.office,0);
+        const minReq = Math.ceil(totalWd * store.targetPct / 100);
+        const today = new Date();
+        const isCurrent = year === today.getFullYear();
+        const fromIdx = isCurrent ? today.getMonth() : 0;
+        const remaining = series.slice(fromIdx);
+        const remWd = remaining.reduce((a,b)=>a+b.wd,0);
+        const doneOffice = series.slice(0, fromIdx).reduce((a,b)=>a+b.office,0);
+        const stillNeed = Math.max(0, minReq - doneOffice);
+        const perMonth = remaining.length ? (stillNeed / remaining.length) : 0;
+        const wfhRoom = Math.max(0, remWd - stillNeed);
+        document.getElementById('solverGrid').innerHTML = `
+          <div class="kpi-card"><div class="kpi-label">Still needed for ${store.targetPct}%</div><div class="kpi-value">${stillNeed} days</div><div class="kpi-sub">From ${remaining.length ? remaining[0].name : '-'} to Dec ${year}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Per remaining month</div><div class="kpi-value">${perMonth.toFixed(1)} days</div><div class="kpi-sub">Average office days each month</div></div>
+          <div class="kpi-card"><div class="kpi-label">WFH / leave room</div><div class="kpi-value">${wfhRoom} days</div><div class="kpi-sub">Weekdays you can still miss and hit target</div></div>
+          <div class="kpi-card"><div class="kpi-label">Current plan total</div><div class="kpi-value">${totalOffice} / ${totalWd}</div><div class="kpi-sub">${totalOffice >= minReq ? (totalOffice-minReq)+' days above minimum' : (minReq-totalOffice)+' days short'}</div></div>`;
+        const sel = document.getElementById('scenarioSelect');
+        const cur = sel.value;
+        sel.innerHTML = (store.scenarios||[]).map((sc,i)=>`<option value="${i}">${sc.name}</option>`).join('') || '<option value="">No scenarios saved</option>';
+        if (cur) sel.value = cur;
+        document.getElementById('scenarioCompare').textContent = (store.scenarios||[]).length
+          ? 'Saved: ' + store.scenarios.map(sc=>`${sc.name} (${sc.year}: ${sc.totalOffice} days, Dec ${sc.decPct.toFixed(1)}%)`).join('  |  ')
+          : 'Save the current plan as a scenario to compare Plan A vs Plan B.';
       }
 
       function renderAll(skipCloudWrite = false) {
@@ -1372,6 +1462,8 @@
         renderChart(series);
         renderMonthsGrid(year, series);
         renderTable(series);
+        renderInsights(year, series);
+        pushUndo();
         saveStore(skipCloudWrite);
       }
 
@@ -1485,11 +1577,16 @@
           reader.onload = ev => {
             try {
               const parsed = JSON.parse(ev.target.result);
-              if (parsed && parsed.years) {
-                store = parsed;
+              const validYear = y => y && Array.isArray(y.months) && y.months.length === 12 && y.months.every(m => m && typeof m === 'object');
+              if (parsed && parsed.years && typeof parsed.years === 'object' && Object.values(parsed.years).every(validYear)) {
+                try { localStorage.setItem(STORAGE_KEY + '_backup', JSON.stringify(store)); } catch(e) {}
+                store = { selectedYear: Number(parsed.selectedYear) || 2027, targetPct: Number(parsed.targetPct) || 48,
+                  showYtd: Boolean(parsed.showYtd), scenarios: Array.isArray(parsed.scenarios) ? parsed.scenarios : [], years: parsed.years };
                 ensureYear(store.selectedYear);
                 renderAll();
-                showToast('Backup imported');
+                showToast('Backup imported. Previous data kept as local backup.');
+              } else {
+                showToast('Invalid backup: expected 12 months per year. Nothing changed.');
               }
             } catch (err) {
               showToast('Invalid JSON file');
@@ -1503,7 +1600,48 @@
         initFirebaseSync();
       }
 
-      window.addEventListener('DOMContentLoaded', init);
+      function wireEnhancements() {
+        document.getElementById('btnUndo').addEventListener('click', () => {
+          const prev = undoStack.pop();
+          if (!prev) { showToast('Nothing to undo'); return; }
+          store = JSON.parse(prev); lastSnapshot = prev; renderAll(); showToast('Undone');
+        });
+        document.getElementById('btnResetYear').addEventListener('click', () => {
+          if (!confirm(`Reset ${store.selectedYear} to neutral defaults? Your cloud data will be overwritten after sync.`)) return;
+          try { localStorage.setItem(STORAGE_KEY + '_backup', JSON.stringify(store)); } catch(e) {}
+          store.years[store.selectedYear] = createDefaultYear(store.selectedYear);
+          renderAll(); showToast('Year reset. Backup kept locally.');
+        });
+        document.getElementById('btnRestoreBackup').addEventListener('click', () => {
+          const raw = localStorage.getItem(STORAGE_KEY + '_backup');
+          if (!raw) { showToast('No local backup found'); return; }
+          store = JSON.parse(raw); renderAll(); showToast('Backup restored');
+        });
+        document.getElementById('btnSaveScenario').addEventListener('click', () => {
+          const name = document.getElementById('scenarioName').value.trim() || `Scenario ${(store.scenarios||[]).length + 1}`;
+          const series = computeYearSeries(store.selectedYear);
+          store.scenarios = store.scenarios || [];
+          store.scenarios.push({ name, year: store.selectedYear, targetPct: store.targetPct,
+            totalOffice: series.reduce((a,b)=>a+b.office,0), decPct: series[11].rollingPct,
+            yearData: JSON.parse(JSON.stringify(ensureYear(store.selectedYear))) });
+          renderAll(); showToast('Scenario saved: ' + name);
+        });
+        document.getElementById('btnLoadScenario').addEventListener('click', () => {
+          const i = Number(document.getElementById('scenarioSelect').value);
+          const sc = (store.scenarios||[])[i];
+          if (!sc) { showToast('No scenario selected'); return; }
+          try { localStorage.setItem(STORAGE_KEY + '_backup', JSON.stringify(store)); } catch(e) {}
+          store.selectedYear = sc.year; store.targetPct = sc.targetPct;
+          store.years[sc.year] = JSON.parse(JSON.stringify(sc.yearData));
+          renderAll(); showToast('Loaded ' + sc.name);
+        });
+        document.getElementById('btnDeleteScenario').addEventListener('click', () => {
+          const i = Number(document.getElementById('scenarioSelect').value);
+          if (!(store.scenarios||[])[i]) return;
+          store.scenarios.splice(i,1); renderAll(); showToast('Scenario deleted');
+        });
+      }
+      window.addEventListener('DOMContentLoaded', () => { init(); wireEnhancements(); });
     })();
   </script>
 </body>

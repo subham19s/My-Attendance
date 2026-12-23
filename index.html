@@ -635,8 +635,6 @@
             <span>Sign in with Google</span>
           </button>
 
-          <button type="button" id="btnEmailLink" class="btn btn-sm hidden">Email link</button>
-
           <div id="cloudSignedInGroup" class="hidden" style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="syncUserEmail" class="sync-user-email"></span>
             <span id="cloudSyncStatus" class="sync-pill badge-pass">
@@ -1100,7 +1098,6 @@
       async function initFirebaseSync() {
         const localBadge = document.getElementById('localModeBadge');
         const btnSignIn = document.getElementById('btnGoogleSignIn');
-        const btnEmailLink = document.getElementById('btnEmailLink');
         const signedInGroup = document.getElementById('cloudSignedInGroup');
         const btnSignOut = document.getElementById('btnGoogleSignOut');
         const emailEl = document.getElementById('syncUserEmail');
@@ -1108,7 +1105,6 @@
         if (!IS_FIREBASE_CONFIGURED) {
           localBadge.classList.remove('hidden');
           btnSignIn.classList.add('hidden');
-          btnEmailLink.classList.add('hidden');
           signedInGroup.classList.add('hidden');
           return;
         }
@@ -1125,9 +1121,6 @@
           fbModules = {
             GoogleAuthProvider: authMod.GoogleAuthProvider,
             signInWithPopup: authMod.signInWithPopup,
-            sendSignInLinkToEmail: authMod.sendSignInLinkToEmail,
-            isSignInWithEmailLink: authMod.isSignInWithEmailLink,
-            signInWithEmailLink: authMod.signInWithEmailLink,
             signOut: authMod.signOut,
             onAuthStateChanged: authMod.onAuthStateChanged,
             doc: fsMod.doc,
@@ -1137,18 +1130,7 @@
           };
 
           const app = appMod.initializeApp(FIREBASE_CONFIG);
-          try {
-            fbAuth = authMod.initializeAuth(app, {
-              persistence: [
-                authMod.browserLocalPersistence,
-                authMod.browserSessionPersistence,
-                authMod.inMemoryPersistence
-              ]
-            });
-          } catch (authInitErr) {
-            console.warn('Custom auth persistence unavailable, using default auth:', authInitErr);
-            fbAuth = authMod.getAuth(app);
-          }
+          fbAuth = authMod.getAuth(app);
           fbDb = fsMod.getFirestore(app);
 
           window.addEventListener('offline', () => {
@@ -1168,72 +1150,7 @@
               showToast('Signed in with Google');
             } catch (err) {
               console.error('Google Sign-In error:', err);
-              showToast('Google sign-in blocked here. Use Email link.');
-            }
-          });
-
-          async function completeEmailLinkSignIn(email, link) {
-            await fbModules.signInWithEmailLink(fbAuth, email, link);
-            try {
-              localStorage.removeItem('emailForSignIn');
-              localStorage.removeItem('emailLinkPending');
-            } catch (storageErr) {}
-            showToast('Signed in with email link');
-          }
-
-          if (fbModules.isSignInWithEmailLink(fbAuth, window.location.href)) {
-            try {
-              let email = null;
-              try { email = localStorage.getItem('emailForSignIn'); } catch (storageErr) {}
-              if (!email) email = window.prompt('Confirm your email to finish sign-in');
-              if (email) {
-                await completeEmailLinkSignIn(email.trim(), window.location.href);
-                window.history.replaceState({}, document.title, window.location.pathname);
-              }
-            } catch (err) {
-              console.error('Email link sign-in error:', err);
-              showToast('Email link expired or invalid. Send a new one.');
-            }
-          }
-
-          btnEmailLink.addEventListener('click', async () => {
-            try {
-              let savedEmail = '';
-              let pending = false;
-              try {
-                savedEmail = localStorage.getItem('emailForSignIn') || '';
-                pending = localStorage.getItem('emailLinkPending') === '1';
-              } catch (storageErr) {}
-
-              if (pending) {
-                const pastedLink = window.prompt('Paste the sign-in link from your email. Leave blank to send a new link.');
-                if (pastedLink && pastedLink.trim()) {
-                  const email = savedEmail || window.prompt('Confirm your email');
-                  if (!email) return;
-                  await completeEmailLinkSignIn(email.trim(), pastedLink.trim());
-                  return;
-                }
-              }
-
-              const emailInput = window.prompt('Email for sign-in link', savedEmail);
-              if (!emailInput) return;
-              const email = emailInput.trim();
-              if (!email.includes('@')) {
-                showToast('Enter a valid email');
-                return;
-              }
-              await fbModules.sendSignInLinkToEmail(fbAuth, email, {
-                url: window.location.origin + window.location.pathname,
-                handleCodeInApp: true
-              });
-              try {
-                localStorage.setItem('emailForSignIn', email);
-                localStorage.setItem('emailLinkPending', '1');
-              } catch (storageErr) {}
-              showToast('Link sent. Copy it from email, come back, tap Email link and paste it.');
-            } catch (err) {
-              console.error('Email link error:', err);
-              showToast('Could not use email link. Try again.');
+              showToast('Sign-in cancelled or blocked');
             }
           });
 
@@ -1259,13 +1176,11 @@
 
             if (!user) {
               btnSignIn.classList.remove('hidden');
-              btnEmailLink.classList.remove('hidden');
               signedInGroup.classList.add('hidden');
               return;
             }
 
             btnSignIn.classList.add('hidden');
-            btnEmailLink.classList.add('hidden');
             signedInGroup.classList.remove('hidden');
             emailEl.textContent = user.email || 'Signed In';
             setCloudStatus(navigator.onLine ? 'Syncing...' : 'Offline', 'badge-blue');
